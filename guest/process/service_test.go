@@ -186,6 +186,23 @@ func TestStartAndWait(t *testing.T) {
 	}
 }
 
+func TestBackgroundChildDoesNotBlockExit(t *testing.T) {
+	client := setupTestServer(t)
+	start := time.Now()
+	stdout, _, proc := collect(t, client, &ateenvv1alpha.StreamProcessOutputRequest{
+		ProcessId: sh(t, client, "echo hi; sleep 30 &").GetProcessId(), Follow: true,
+	})
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("exit took %v, want it bounded by the wait delay", elapsed)
+	}
+	if stdout != "hi\n" {
+		t.Fatalf("stdout = %q, want %q", stdout, "hi\n")
+	}
+	if proc.GetState() != ateenvv1alpha.ProcessState_PROCESS_STATE_EXITED || proc.GetExitCode() != 0 {
+		t.Fatalf("got state %v exit %d, want EXITED 0", proc.GetState(), proc.GetExitCode())
+	}
+}
+
 func TestNonZeroExitCode(t *testing.T) {
 	client := setupTestServer(t)
 	proc := wait(t, client, sh(t, client, "exit 42").GetProcessId())

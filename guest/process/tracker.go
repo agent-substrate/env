@@ -45,6 +45,10 @@ const (
 	DefaultRetentionPeriod = 1 * time.Hour
 	// DefaultMaxRetainedProcesses is the maximum number of completed processes kept in history.
 	DefaultMaxRetainedProcesses = 100
+
+	// outputWaitDelay bounds how long reap waits for the output pipes to
+	// close after the command exits.
+	outputWaitDelay = 1 * time.Second
 )
 
 // Errors returned by Tracker operations. The gRPC service maps them to
@@ -360,6 +364,11 @@ func (t *Tracker) Start(opts StartOptions) (*ProcessState, error) {
 	cmd.Stderr = &cappedWriter{w: stderrFile, limit: t.config.MaxLogBytes, onWrite: state.output.notify}
 	// Give the process its own group so signals reach the whole tree.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// A background descendant (`tool &`, a daemon) inherits the output pipes
+	// and would keep Wait blocked for its whole lifetime, holding the log
+	// files, pipes and a process slot. Stop waiting for the pipes shortly
+	// after the command itself exits.
+	cmd.WaitDelay = outputWaitDelay
 
 	if opts.Stdin {
 		stdin, err := cmd.StdinPipe()
