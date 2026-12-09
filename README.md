@@ -317,3 +317,9 @@ For complete runnable Go programs:
 kubectl delete ns ate-env
 kubectl ate delete actor-template --atespace ate-env default-template
 ```
+
+## Community
+
+For community information, see the [Agent Substrate community page](https://github.com/agent-substrate/substrate#community).
+
+Participation in the Agent Substrate project is governed by the [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/main/code-of-conduct.md)
