@@ -23,6 +23,7 @@ import (
 	"sync"
 
 	"github.com/agent-substrate/env/internal/ate"
+	"github.com/agent-substrate/env/internal/requestlog"
 	"github.com/agent-substrate/env/internal/tool"
 	ateenvv1alpha "github.com/agent-substrate/env/proto/ateenv/v1alpha"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -66,8 +67,9 @@ func (s *Server) MCPServer() *mcp.Server {
 }
 
 // NewHandler returns an http.Handler that dynamically serves MCP requests for
-// environment actors backed by client.
-func NewHandler(client *ate.Client) http.Handler {
+// environment actors backed by client, recording each one with logger. A nil
+// logger records nothing.
+func NewHandler(client *ate.Client, logger *requestlog.Logger) http.Handler {
 	var (
 		mu      sync.Mutex
 		servers = make(map[string]*Server)
@@ -87,18 +89,15 @@ func NewHandler(client *ate.Client) http.Handler {
 		fsClient := ateenvv1alpha.NewFileSystemServiceClient(conn)
 		procClient := ateenvv1alpha.NewProcessServiceClient(conn)
 		srv := NewServerForClients(fsClient, procClient)
+		srv.mcpServer.AddReceivingMiddleware(logCalls(logger, atespace, id))
 		servers[key] = srv
 		return srv.mcpServer, nil
 	}
 
-	return mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		id := r.PathValue("id")
+	return logRejections(logger, mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		id, atespace := target(r)
 		if id == "" {
 			return nil
-		}
-		atespace := r.URL.Query().Get("atespace")
-		if atespace == "" {
-			atespace = ate.DefaultAtespace
 		}
 		s, err := getServer(atespace, id)
 		if err != nil {
@@ -109,5 +108,5 @@ func NewHandler(client *ate.Client) http.Handler {
 		JSONResponse:               true,
 		Stateless:                  true,
 		DisableLocalhostProtection: true,
-	})
+	}))
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/agent-substrate/env/internal/internaltest/fakecontrol"
 	"github.com/agent-substrate/env/internal/internaltest/fakerouter"
 	internalmcp "github.com/agent-substrate/env/internal/mcp"
+	"github.com/agent-substrate/env/internal/requestlog"
 	"github.com/agent-substrate/env/internal/tool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
@@ -96,7 +97,7 @@ func TestMCPNewHandlerInvalidID(t *testing.T) {
 	}
 	defer client.Close()
 
-	h := internalmcp.NewHandler(client)
+	h := internalmcp.NewHandler(client, nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1alpha/envs//mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -108,7 +109,10 @@ func TestMCPNewHandlerInvalidID(t *testing.T) {
 	}
 }
 
-func TestGuestMCPProxy(t *testing.T) {
+// newGuestProxy serves the MCP handler over HTTP with environment web-1 behind
+// it, and returns the URL of that environment's endpoint.
+func newGuestProxy(t *testing.T, logger *requestlog.Logger) string {
+	t.Helper()
 	control := fakecontrol.New()
 	controlAddr, stopControl, err := control.Serve()
 	if err != nil {
@@ -134,7 +138,7 @@ func TestGuestMCPProxy(t *testing.T) {
 	t.Cleanup(func() { client.Close() })
 
 	mux := http.NewServeMux()
-	mux.Handle("/v1alpha/envs/{id}/mcp", internalmcp.NewHandler(client))
+	mux.Handle("/v1alpha/envs/{id}/mcp", internalmcp.NewHandler(client, logger))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
@@ -165,6 +169,11 @@ func TestGuestMCPProxy(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("client.Create: %v", err)
 	}
+	return srv.URL + "/v1alpha/envs/web-1/mcp"
+}
+
+func TestGuestMCPProxy(t *testing.T) {
+	endpoint := newGuestProxy(t, nil)
 
 	// MCP endpoint served directly by ate-env-api communicating with guest gRPC.
 	mcpClient := mcp.NewClient(&mcp.Implementation{
@@ -173,7 +182,7 @@ func TestGuestMCPProxy(t *testing.T) {
 	}, nil)
 
 	transport := &mcp.StreamableClientTransport{
-		Endpoint: srv.URL + "/v1alpha/envs/web-1/mcp",
+		Endpoint: endpoint,
 	}
 
 	ctx := t.Context()
