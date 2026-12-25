@@ -240,6 +240,16 @@ Provides chunked streaming file reading and writing within the environment conta
 | `WriteFile` | Streams raw binary or text chunks directly to a target file |
 
 
+## Request log
+
+`ate-env-api` writes one JSON line to stdout as each gRPC or MCP request finishes (a streaming call finishes when its stream ends):
+
+```json
+{"time":"2026-01-01T12:00:00Z","level":"INFO","msg":"ate-env-api request","protocol":"mcp","atespace":"ate-env","env":"my-env","method":"tools/call","tool":"shell","outcome":"ok","code":"OK","duration_ms":42.1}
+```
+
+`code` is a gRPC code name, a JSON-RPC error number, `TOOL_ERROR` for a tool that reported failure, or `HTTP_` and a status for a request rejected before any method ran. A shell command that exits non-zero is still `ok`, because the request itself worked. Commands, arguments, file paths, contents, output, headers and error text are never logged.
+
 ## Built-in MCP Server
 
 The API exposes a streamable MCP endpoint at `POST /v1alpha/envs/{id}/mcp` serving built-in tools.

@@ -29,6 +29,7 @@ import (
 	"github.com/agent-substrate/env/internal/apiservice"
 	"github.com/agent-substrate/env/internal/ate"
 	"github.com/agent-substrate/env/internal/mcp"
+	"github.com/agent-substrate/env/internal/requestlog"
 	ateenvv1alpha "github.com/agent-substrate/env/proto/ateenv/v1alpha"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -86,7 +87,11 @@ func main() {
 	apisvc.WakeRunningBudget = *wakeRunningBudget
 	defer apisvc.Close()
 
-	grpcServer := grpc.NewServer()
+	requests := requestlog.New(os.Stdout)
+	grpcServer := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(requests.UnaryServerInterceptor()),
+		grpc.ChainStreamInterceptor(requests.StreamServerInterceptor()),
+	)
 	ateenvv1alpha.RegisterEnvironmentServiceServer(grpcServer, apisvc)
 	ateenvv1alpha.RegisterProcessServiceServer(grpcServer, apisvc)
 	ateenvv1alpha.RegisterFileSystemServiceServer(grpcServer, apisvc)
@@ -95,7 +100,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok\n")
 	})
-	mux.Handle("/v1alpha/envs/{id}/mcp", mcp.NewHandler(client))
+	mux.Handle("/v1alpha/envs/{id}/mcp", mcp.NewHandler(client, requests))
 	mux.Handle("/", grpcServer)
 
 	// Enable both HTTP/1.1 (for /healthz and /v1alpha/ HTTP endpoints) and
